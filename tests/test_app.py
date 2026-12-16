@@ -85,6 +85,29 @@ class AppTests(unittest.TestCase):
         self.assertEqual(published["questions"][0]["answers"][0]["points"], 3)
         self.assertEqual(published["questions"][0]["respondents"], 3)
 
+    def test_configure_ten_teams_on_existing_event(self):
+        code = self.store.create()
+        state, version, _ = self.store.get(code)
+        state["teams"][0]["score"] = 34
+        self.store.save(code, state, version)
+        app = AppTest.from_file(str(ROOT / "app.py"))
+        app.query_params["event"] = code
+        app.session_state["authenticated"] = True
+        app.run(timeout=20)
+        app.sidebar.radio[0].set_value("Question studio").run(timeout=20)
+        app.number_input[0].set_value(10).run(timeout=20)
+        self.assertFalse(app.exception)
+        fields = [f for f in app.text_input if f.label.startswith("Team ")]
+        self.assertEqual(len(fields), 10)
+        next(f for f in fields if f.label == "Team 10 name").set_value("Team Champions")
+        next(b for b in app.button if b.label == "Save questions and teams").click().run(timeout=20)
+        self.assertFalse(app.exception)
+        saved, _, _ = self.store.get(code)
+        self.assertEqual(len(saved["teams"]), 10)
+        self.assertEqual(saved["teams"][9]["name"], "Team Champions")
+        self.assertEqual(saved["teams"][0]["score"], 34)
+        self.assertEqual(len(saved["questions"]), 3)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -5,10 +5,45 @@ import tempfile
 import time
 import unittest
 
-from game import Conflict, Store, aggregate, apply_action, demo_game, parse_csv, public_board
+from game import Conflict, Store, aggregate, apply_action, configure_teams, demo_game, parse_csv, public_board
 
 
 class GameTests(unittest.TestCase):
+    def test_ten_teams_scoring_steal_and_undo(self):
+        state = configure_teams(demo_game(), [f"Team {i+1}" for i in range(10)])
+        state = apply_action(state, "team", {"team": 8})
+        state = apply_action(state, "guess", {"guess": "take off shoes"})
+        state = apply_action(state, "team", {"team": 9})
+        state = apply_action(state, "award")
+        self.assertEqual(state["teams"][9]["score"], 34)
+        self.assertEqual(sum(t["score"] for t in state["teams"]), 34)
+        self.assertEqual(len(public_board(state)["teams"]), 10)
+        state = apply_action(state, "undo")
+        self.assertEqual(state["teams"][9]["score"], 0)
+        self.assertFalse(state["awarded"])
+        with self.assertRaises(ValueError):
+            apply_action(state, "team", {"team": 10})
+        with self.assertRaises(ValueError):
+            apply_action(state, "team", {"team": -1})
+
+    def test_roster_changes_preserve_points_and_guard_removals(self):
+        state = apply_action(demo_game(), "reveal", {"index": 0})
+        state = apply_action(state, "award")
+        state = configure_teams(state, ["Renamed team", "Team Tide", "New team"])
+        self.assertEqual(state["teams"][0]["score"], 34)
+        self.assertEqual(state["teams"][2]["score"], 0)
+        self.assertEqual(state["history"], [])
+        self.assertEqual(apply_action(state, "undo")["teams"], state["teams"])
+        state["active"] = 2
+        reduced = configure_teams(state, ["Renamed team", "Team Tide"])
+        self.assertEqual(reduced["active"], 0)
+        state["teams"][2]["score"] = 10
+        with self.assertRaises(ValueError):
+            configure_teams(state, ["Renamed team", "Team Tide"])
+        for names in (["One"], [str(i) for i in range(11)], ["Duplicate", "duplicate!"], ["Valid", " "]):
+            with self.assertRaises(ValueError):
+                configure_teams(demo_game(), names)
+
     def test_scoring_double_award_repeat_and_undo(self):
         state = demo_game()
         state = apply_action(state, "multiplier", {"value": 2})

@@ -1,6 +1,6 @@
 # Survey Showdown
 
-A Streamlit survey guessing game for two teams. Collect anonymous audience answers **before** the event, review the rankings, then run the show with a host and projector screen.
+A Streamlit survey guessing game for 2–10 teams. Collect anonymous audience answers **before** the event, review the rankings, then run the show with a host and projector screen.
 
 ## Open on this computer
 
@@ -18,7 +18,7 @@ The launcher creates a password if `HOST_PASSWORD` is not set. For direct hostin
 ## Run your event
 
 1. Sign in from the sidebar and **Create new event**. Save its six-character code.
-2. In **Question studio → Questions & teams**, add one question per line and name the teams. New events include three practice rounds; replace those questions before sharing the survey.
+2. In **Question studio → Questions & teams**, choose **Number of teams** (2–10), name each team, add one question per line, then **Save questions and teams**. New events include three practice rounds; replace those questions before sharing the survey.
 3. Host the app on an address everyone can reach. In **Audience & QR**, enter that public URL, download the QR, and share it before the game. Phones must be able to access that URL; `localhost` only works on your own computer.
 4. People scan and submit short answers to all questions. Use **Refresh counts** for the current total. Export collected responses as a backup.
 5. Close the survey. In **Question studio → Review & publish rankings**, group equivalent answers, such as `tv = television`. All variants should point directly to the final label: avoid chained mappings. Edit display labels and add other accepted guesses separated by semicolons. Grouping is manual so the host decides which meanings belong together.
@@ -29,6 +29,12 @@ The launcher creates a password if `HOST_PASSWORD` is not set. For direct hostin
 The host checks typed guesses, or reveals a tile manually when a valid wording is not in the accepted guesses. Rank 1 has the biggest celebration; ranks 2 and 3 have distinct fanfares and confetti. Lower ranked hits have a short chime. Unranked answers get a buzzer and strike. Repeat answers do not add strikes or points.
 
 Select a team to choose who is guessing or who wins a steal. Choose a 1×, 2×, or 3× multiplier before revealing. Award the round bank once, then move to the next question. After three strikes the host switches teams manually; the host decides who receives the bank. Undo restores up to 20 previous actions, including awards. Keys inside the board: **1–6** reveal, **X** strike, **U** undo. Refresh the host page if another host has changed the event.
+
+With more than two teams, the host and projector show every team in a compact scoreboard. Select any team's card on the host board to give it control or award it the bank. You can add teams to an existing event; scores remain attached to their numbered slots. Reducing the count removes teams from the end, and teams with points cannot be removed. Names must be unique. Saving a roster change clears undo history so undo cannot restore an outdated roster. Strikes remain attached to the current round and are cleared for the next round; selecting another team does not clear them.
+
+To update an existing Streamlit deployment, replace `app.py`, `game.py`, and the contents of `frontend/` in the deployed project, then redeploy. Existing events and surveys use the same database format; no database migration is required. Export responses before redeploying if you use the host's temporary local disk.
+
+Include `.streamlit/config.toml` when deploying to keep the default dark theme. Native survey and setup controls follow Streamlit's selected theme, including a user-selected light theme. The game board has explicit dark surfaces and contrasting text; revealed answers and disabled controls retain readable text. If a browser still shows old colours after an update, refresh the page with Ctrl+F5 (Cmd+Shift+R on a Mac).
 
 ## CSV collection for 600 people
 

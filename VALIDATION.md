@@ -2,9 +2,17 @@ GATE: OPEN — 32 design findings remain. No waivers were added.
 
 # Validation
 
-Eight functional tests pass (last full run: 6.0 seconds). JavaScript syntax checks and Python compilation pass. The local Streamlit health endpoint returns 200.
+Eleven functional tests pass (latest full run: 5.8 seconds). JavaScript syntax checks and Python compilation pass. The local Streamlit health endpoint returned 200 in the initial build.
 
-The database-only burst test wrote 600 submissions using 32 workers in 2.88 seconds. This does not validate 600 WebSocket sessions, mobile devices, the venue network, or a hosting plan. PostgreSQL configuration is supported but was not exercised against a live service.
+Text-visibility update: removed forced dark backgrounds from native Streamlit pages so a light theme cannot put dark text on a hard-coded dark surface. The board declares its own dark colour scheme, explicit heading/input/answer colours, readable placeholders, and opaque disabled-control text. Native primary buttons use white on dark orange in both themes. Asset version tags refresh cached board CSS and JavaScript after deployment.
+
+The browser contrast checker reports PASS for `contrast`, `text-contrast`, and `button-contrast` at 1440 and 390 pixels on a ten-team board with three revealed answers and disabled multiplier/reveal buttons. Its 21 unrelated marketing/layout findings in this targeted run were not treated as a full design pass. Native survey screenshots were inspected using an explicitly configured light theme at 1440 and the dark theme at 390 pixels; both show contrasting question labels, headings, captions, and submit text. Checks use local isolated servers, not the user's hosted deployment.
+
+The multi-team update adds tests for configuring ten teams in the host studio, preserving scores on existing events, awarding the bank to team ten, undoing that award, rejecting invalid team selections, validating roster size and duplicate names, and guarding scored-team removal. The original two-team state format remains supported with no database schema migration. The original design-checker findings below remain open; the full marketing-page gate was not reset for this feature update.
+
+Ten-team host and projector screenshots were inspected at 1440 pixels; the compact projector fits within 1440×900. The ten-team host layout was also inspected at 390 pixels, with all ten teams visible in a two-column grid and host controls below the board. These checks use the real frontend in standalone preview mode; the saved ten-team roster was verified separately through Streamlit AppTest.
+
+The latest database-only burst test wrote 600 submissions using 32 workers in 2.27 seconds. This does not validate 600 WebSocket sessions, mobile devices, the venue network, or a hosting plan. PostgreSQL configuration is supported but was not exercised against a live service.
 
 AppTest exercised password login, host routing, survey submission, closed surveys, and publishing real rankings. Core tests cover repeat guesses, aliases, misses, multipliers, scoring, steals via team selection, undo, hidden-answer masking, CSV normalization, tie ordering, duplicate submissions/imports, closed collection, question locking, and concurrent host update rejection.
 

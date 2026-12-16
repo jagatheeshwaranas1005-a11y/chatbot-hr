@@ -15,17 +15,19 @@ import qrcode
 import streamlit as st
 from streamlit.components.v1 import declare_component
 
-from game import Store, aggregate, apply_action, demo_game, normalize, parse_csv, public_board
+from game import MAX_TEAMS, Store, aggregate, apply_action, configure_teams, demo_game, normalize, parse_csv, public_board
 
 ROOT = Path(__file__).resolve().parent
 st.set_page_config(page_title="Survey Showdown", page_icon="⚡", layout="wide", initial_sidebar_state="collapsed")
 st.markdown("""<style>
 .block-container{padding-top:1rem;padding-bottom:1rem;max-width:1600px}
-[data-testid="stAppViewContainer"]{background:#18191b}
-[data-testid="stSidebar"]{background:#222427}
 header[data-testid="stHeader"]{background:transparent}
-button[kind="primary"]{font-weight:600}
-div[data-testid="stForm"]{border-color:#41464b;border-radius:18px;padding:24px}
+/* Native widgets keep Streamlit's selected light/dark theme. Never force a
+   dark surface behind text whose colour comes from the user's theme. */
+button[kind="primary"],button[data-testid="stBaseButton-primary"]{font-weight:600;background:#b83214;color:#ffffff;border-color:#b83214}
+button[kind="primary"]:hover,button[data-testid="stBaseButton-primary"]:hover{background:#9f290f;color:#ffffff;border-color:#9f290f}
+button[kind="primary"]:disabled,button[data-testid="stBaseButton-primary"]:disabled{background:#424a54;color:#ffffff;border-color:#424a54;opacity:1}
+div[data-testid="stForm"]{border-color:rgba(128,128,128,.45);border-radius:18px;padding:24px}
 @media(max-width:600px){.block-container{padding-left:1rem;padding-right:1rem}}
 </style>""", unsafe_allow_html=True)
 
@@ -199,26 +201,29 @@ def studio(code, state, version, opened):
     tab1, tab2 = st.tabs(["Questions & teams", "Review & publish rankings"])
     responses = store.list_responses(code)
     with tab1:
+        st.subheader("Your teams")
+        count = st.number_input("Number of teams", min_value=2, max_value=MAX_TEAMS, value=len(state["teams"]), step=1, key=f"team-count-{code}")
+        st.caption("Add up to 10 teams. Existing scores stay with their numbered team slots. Reducing the count removes teams from the end; teams with points cannot be removed. Saving a roster change clears undo history.")
         with st.form("questions"):
-            st.subheader("Your teams")
-            c1, c2 = st.columns(2)
-            team1 = c1.text_input("First team", state["teams"][0]["name"], max_chars=24)
-            team2 = c2.text_input("Second team", state["teams"][1]["name"], max_chars=24)
+            columns = st.columns(2)
+            names = []
+            for i in range(int(count)):
+                name = state["teams"][i]["name"] if i < len(state["teams"]) else f"Team {i+1}"
+                names.append(columns[i % 2].text_input(f"Team {i+1} name", name, max_chars=24, key=f"team-name-{code}-{i}"))
             st.subheader("Survey questions")
             questions = st.text_area("One question per line · up to 12 questions", "\n".join(q["text"] for q in state["questions"]), height=200, disabled=bool(responses))
             st.caption("Questions lock after the first response. Create a new event to change them. Team names can be changed any time.")
             save = st.form_submit_button("Save questions and teams", type="primary")
         if save:
             texts = [x.strip() for x in questions.splitlines() if x.strip()]
-            if not team1.strip() or not team2.strip() or not 1 <= len(texts) <= 12 or any(len(x) > 180 for x in texts):
-                st.error("Enter both team names and 1–12 questions, each under 180 characters.")
+            if not 1 <= len(texts) <= 12 or any(len(x) > 180 for x in texts):
+                st.error("Enter 1–12 questions, each under 180 characters.")
             else:
                 changed = texts != [q["text"] for q in state["questions"]]
                 if changed and (responses or state["revealed"] or state["round"] or any(t["score"] for t in state["teams"])):
                     st.error("Create a new event to change questions after collection or gameplay starts.")
                 else:
-                    draft = copy.deepcopy(state)
-                    draft["teams"][0]["name"], draft["teams"][1]["name"] = team1.strip(), team2.strip()
+                    draft = configure_teams(state, names)
                     if changed:
                         draft["questions"] = [{"id": f"q{i+1}", "text": text, "answers": [], "respondents": 0} for i, text in enumerate(texts)]
                         draft["demo"] = False

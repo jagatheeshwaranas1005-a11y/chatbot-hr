@@ -31,6 +31,30 @@ def demo_game():
             "questions": [{"id": f"q{i+1}", "text": text, "answers": [{"text": a, "points": p, "aliases": []} for a, p in answers], "respondents": 100} for i, (text, answers) in enumerate(questions)]}
 
 
+MAX_TEAMS = 10
+
+
+def configure_teams(original, names):
+    """Resize a roster in slot order while retaining existing points."""
+    names = [name.strip() for name in names]
+    if not 2 <= len(names) <= MAX_TEAMS:
+        raise ValueError(f"Choose between 2 and {MAX_TEAMS} teams.")
+    if any(not normalize(name) or len(name) > 24 for name in names):
+        raise ValueError("Give every team a name of 1–24 characters.")
+    if len({normalize(name) for name in names}) != len(names):
+        raise ValueError("Each team needs a different name.")
+    if any(team["score"] for team in original["teams"][len(names):]):
+        raise ValueError("A team with points cannot be removed. Keep it on the scoreboard.")
+    state = copy.deepcopy(original)
+    state["teams"] = [{"name": name, "score": original["teams"][i]["score"] if i < len(original["teams"]) else 0} for i, name in enumerate(names)]
+    if state["active"] >= len(names):
+        state["active"] = 0
+    if state["teams"] != original["teams"]:
+        # Old snapshots contain the old roster; undo must not drop newly added teams.
+        state["history"] = []
+    return state
+
+
 def apply_action(original, action, payload=None):
     """Return a new state. Never trust hidden-answer or score data from a browser."""
     state = copy.deepcopy(original)
@@ -44,7 +68,10 @@ def apply_action(original, action, payload=None):
         return state
     old = copy.deepcopy(original)
     if action == "team":
-        state["active"] = int(payload["team"]) if int(payload["team"]) in (0, 1) else 0
+        index = int(payload["team"])
+        if not 0 <= index < len(state["teams"]):
+            raise ValueError("Select a team on the scoreboard.")
+        state["active"] = index
     elif action == "multiplier":
         if state["revealed"] or state["bank"] or state["awarded"]:
             raise ValueError("Choose a multiplier before revealing answers.")

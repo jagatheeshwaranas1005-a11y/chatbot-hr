@@ -6,4 +6,6 @@ Voice: short, direct game-host labels. The name Survey Showdown is a working pro
 
 The custom component never receives hidden answer labels or point values. All mutations are resolved on the server. The audience screen is read-only. Persistent state lives outside Streamlit session state. Native Streamlit forms handle survey accessibility and imports; the custom board supports keyboard controls and visible focus rings.
 
+The multi-team scoreboard retains the two-team layout for existing events. With 3–10 teams it shows every team in a responsive grid (five columns on wide screens, two on phones), with a separate round bank. Team cards show their points and the active team has a coloured border and a text label; colour is not the only selection signal. The projector shows the same roster without selectable controls.
+
 Validation: see VALIDATION.md for the completed checks and limitations.
