@@ -1,0 +1,63 @@
+/* A small Streamlit component: all scoring and answer matching happen in Python. */
+let board, lastEffect = null, muted = true, audio, pending = false;
+try { muted = localStorage.getItem('showdown-muted') !== 'false'; } catch (_) {}
+const icons={bolt:'<path d="m13 2-9 12h7l-1 8 10-12h-7l1-8Z"/>',sound:'<path d="m11 5-6 4H2v6h3l6 4V5Z"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',mute:'<path d="m11 5-6 4H2v6h3l6 4V5Z"/><path d="m16 9 6 6m0-6-6 6"/>',expand:'<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>',check:'<path d="m5 12 4 4L19 6"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/>',arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>',trophy:'<path d="M8 3h8v6a4 4 0 0 1-8 0V3Zm4 10v6m-4 2h8M8 5H4v3a4 4 0 0 0 4 4m8-7h4v3a4 4 0 0 1-4 4"/>'};
+const icon=(name)=>`<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name]}</svg>`;
+const esc=(v)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function message(type, extra={}) { window.parent.postMessage({isStreamlitMessage:true,type,...extra},'*'); }
+function resize(){ message('streamlit:setFrameHeight',{height:Math.ceil(document.documentElement.getBoundingClientRect().height)}); }
+function send(action,payload={}) {
+  if(pending)return;
+  if(window.parent===window){ preview(action,payload); return; }
+  pending=true;
+  document.querySelectorAll('[data-action],#guess-form button').forEach(b=>b.disabled=true);
+  message('streamlit:setComponentValue',{value:{action,payload,id:crypto.randomUUID()},dataType:'json'});
+}
+function render(b){
+  board=b;pending=false;
+  const host=b.host, qnum=b.round+1;
+  document.getElementById('app').innerHTML=`<main class="shell ${host?'':'projector'}">
+    <header class="topbar"><div class="brand"><div class="brandmark">${icon('bolt')}</div><span>survey<span>showdown</span></span></div><div class="toptools"><span class="status"><span class="dot"></span>${b.demo?'Rehearsal board':'Event '+esc(b.event||'')}</span><button class="iconbutton" id="sound" aria-label="${muted?'Enable':'Mute'} sounds" title="${muted?'Enable':'Mute'} sounds">${icon(muted?'mute':'sound')}</button><button class="iconbutton fullscreen" id="fullscreen" aria-label="Open fullscreen" title="Fullscreen">${icon('expand')}</button></div></header>
+    <div class="pagehead"><div><h1>Let the guessing begin.</h1><p>Find the crowd favourites. Take the round.</p></div><span class="round-chip">Round ${qnum} of ${b.totalRounds} &nbsp; / &nbsp; ${b.multiplier}× points</span></div>
+    <div class="layout"><section class="stage" aria-label="Game board">
+    <div class="scores">${team(b,0)}<div class="bank"><small>Round bank</small><strong>${b.bank}</strong><span class="unit">POINTS</span></div>${team(b,1)}</div>
+    <div class="board"><div class="boardmeta">Survey says</div><h2 class="question" id="question">${esc(b.question)}</h2><div class="respondents">${b.demo?'Practice answers · replace with your survey':`${b.respondents} people answered`} &nbsp;·&nbsp; Top ${b.answers.length} answers on the board</div>
+    <div class="answers">${b.answers.map((a,i)=>`<${host?'button':'div'} class="answer ${a.revealed?'revealed':''}" ${host?`data-action="reveal" data-index="${i}" ${a.revealed||b.awarded?'disabled':''} aria-label="Reveal answer ${i+1}"`:''}><span class="rank">${i+1}</span>${a.revealed?`<span class="answertext">${esc(a.text)}</span><span class="answerpoints">${a.points}</span>`:'<span class="masked" aria-hidden="true"></span>'}</${host?'button':'div'}>`).join('')}</div>
+    <div class="strikes"><span class="strike-label">STRIKES</span>${[0,1,2].map(i=>`<span class="strike ${i<b.strikes?'on':''}" aria-label="${i<b.strikes?'Strike':'Unused strike'}">×</span>`).join('')}</div></div>
+    <div class="stagefooter"><span>${b.awarded?'Round settled':esc(b.teams[b.active].name)+' is guessing'} ${b.strikes===3?' · Three strikes: switch teams for a steal':''}</span><span class="shortcuts"><span class="kbd">1–6</span> reveal <span class="kbd">X</span> strike <span class="kbd">U</span> undo</span></div></section>
+    ${host?`<aside class="controls" aria-label="Host controls"><div class="panel"><h2>${icon('bolt')} Host controls <span class="live-tag">HOST</span></h2><p>The stage is yours. Ask the question and check each guess.</p><form id="guess-form"><label for="guess">Team's answer</label><input id="guess" name="guess" maxlength="120" autocomplete="off" placeholder="Type their guess…" ${b.awarded?'disabled':''}><button class="primary full" ${b.awarded?'disabled':''}>Check answer ${icon('arrow')}</button></form><button class="secondary full danger" data-action="strike" ${b.awarded?'disabled':''}>× &nbsp; Add a strike</button><div class="feedback" role="status">${b.feedback?esc(b.feedback.type==='hit'?`#${b.feedback.rank} · ${b.feedback.text}`:b.feedback.text):'Or click a tile to reveal it manually.'}</div><div class="sectionline"></div><label>Round multiplier</label><div class="multis">${[1,2,3].map(m=>`<button class="${b.multiplier===m?'selected':''}" data-action="multiplier" data-value="${m}" ${b.answers.some(a=>a.revealed)||b.awarded?'disabled':''}>${m}×</button>`).join('')}</div></div>
+    <div class="panel"><h2>${icon('trophy')} Settle the round</h2><p>Award the bank to the selected team. Select the other team for a steal.</p><button class="full primary" data-action="award" ${b.awarded?'disabled':''}>${b.awarded?'Points awarded':'Award '+b.bank+' points'}</button><button class="full secondary" data-action="next" ${qnum>=b.totalRounds?'disabled':''}>Next round ${icon('arrow')}</button><button class="full secondary" data-action="undo">↶ &nbsp; Undo last action</button></div><div class="help">${icon('info')}<span>Use the sidebar to collect responses, review rankings, and open the projector.</span></div></aside>`:''}</div>
+    <footer class="bottom"><span>Made for a room full of opinions.</span><span>${host?'Host desk':'Audience screen'} &nbsp; / &nbsp; Survey guessing game</span></footer></main>`;
+  document.getElementById('sound').onclick=async()=>{muted=!muted;try{localStorage.setItem('showdown-muted',String(muted))}catch(_){}if(!muted){audio ||= new (window.AudioContext||window.webkitAudioContext)();await audio.resume();tone(660,.1,0)}render(board)};
+  document.getElementById('fullscreen').onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{})};
+  document.querySelectorAll('[data-action]').forEach(el=>el.onclick=()=>{const {action,index,team,value}=el.dataset;send(action,action==='reveal'?{index:Number(index)}:action==='team'?{team:Number(team)}:action==='multiplier'?{value:Number(value)}:{})});
+  document.getElementById('guess-form')?.addEventListener('submit',e=>{e.preventDefault();const guess=document.getElementById('guess').value.trim();if(guess)send('guess',{guess})});
+  // Never replay old effects when a projector first opens or the iframe reconnects.
+  if(lastEffect!==null&&b.feedback&&b.feedback.id!==lastEffect)effect(b.feedback);
+  lastEffect=b.feedback?.id||'initial';
+  resize();document.fonts?.ready.then(resize);
+}
+function team(b,i){const t=b.teams[i];return `<${b.host?'button':'div'} class="team ${i===1?'tide':''} ${b.active===i?'active':''}" ${b.host?`data-action="team" data-team="${i}" aria-label="Select ${esc(t.name)}"`:''}><div><small>${b.active===i?'Guessing now':'Challenger'}</small><span class="name">${esc(t.name)}</span></div><strong class="score">${t.score}</strong></${b.host?'button':'div'}>`}
+function tone(freq,duration,delay,type='sine'){if(muted||!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.value=freq;o.connect(g);g.connect(audio.destination);const t=audio.currentTime+delay;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.16,t+.015);g.gain.exponentialRampToValueAtTime(.001,t+duration);o.start(t);o.stop(t+duration+.03)}
+let flashTimer, animation;
+function effect(f){
+  if(f.type==='repeat')return;
+  const rank=f.rank||1, miss=f.type==='miss';
+  if(miss){tone(110,.55,0,'sawtooth');tone(104,.55,0,'square')}
+  else{const notes=rank===1?[523,659,784,1047]:rank===2?[523,659,880]:rank===3?[440,554,659]:[523,784];notes.forEach((n,i)=>tone(n,.28,i*.12))}
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(!miss&&(rank<=3||f.type==='award')&&!reduced)confetti(rank===1?130:rank===2?85:50);
+  const el=document.getElementById('celebration');clearTimeout(flashTimer);
+  el.innerHTML=`<div class="flash ${miss?'miss':''}">${miss?'×':f.type==='award'?'Round awarded':rank===1?'#1 answer!':rank===2?'#2 · Crowd favourite':rank===3?'#3 · On the podium':'On the board'}<small>${miss?'Not on the board':esc(f.text)}</small></div>`;el.classList.add('show');flashTimer=setTimeout(()=>{el.classList.remove('show');el.innerHTML=''},miss?900:1600);
+}
+function confetti(n){const canvas=document.getElementById('confetti'),ctx=canvas.getContext('2d');canvas.width=innerWidth;canvas.height=innerHeight;cancelAnimationFrame(animation);const bits=Array.from({length:n},()=>({x:innerWidth/2,y:innerHeight*.4,vx:(Math.random()-.5)*16,vy:Math.random()*-12-3,r:Math.random()*6+3,c:['#ff4a1f','#ffd27a','#80d9cb','#eff0f1'][Math.floor(Math.random()*4)]}));let frame=0;function draw(){ctx.clearRect(0,0,canvas.width,canvas.height);bits.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.2;ctx.fillStyle=p.c;ctx.fillRect(p.x,p.y,p.r,p.r*1.8)});if(frame++<150)animation=requestAnimationFrame(draw);else ctx.clearRect(0,0,canvas.width,canvas.height)}draw()}
+window.addEventListener('message',e=>{if(e.source!==window.parent||e.data.type!=='streamlit:render')return;render(e.data.args.board)});
+window.addEventListener('resize',()=>requestAnimationFrame(resize));new ResizeObserver(()=>resize()).observe(document.getElementById('app'));
+document.addEventListener('keydown',e=>{if(!board?.host||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.ctrlKey||e.metaKey||e.altKey)return;if(e.key>='1'&&e.key<='6'&&Number(e.key)<=board.answers.length){e.preventDefault();send('reveal',{index:Number(e.key)-1})}else if(e.key.toLowerCase()==='x')send('strike');else if(e.key.toLowerCase()==='u')send('undo')});
+message('streamlit:componentReady',{apiVersion:1});
+document.addEventListener('pointerdown',()=>{if(!muted){audio ||= new (window.AudioContext||window.webkitAudioContext)();audio.resume()}},{capture:true});
+// Standalone preview is useful for visual checks; real sessions always use Python.
+if(window.parent===window){
+  let previewBoard={host:true,demo:true,teams:[{name:'Team Ember',score:0},{name:'Team Tide',score:0}],active:0,round:0,totalRounds:3,bank:0,strikes:0,multiplier:1,awarded:false,question:'Name something people do first when they get home.',respondents:100,answers:Array.from({length:6},()=>({revealed:false,text:'',points:null})),feedback:null};
+  window.preview=(action,payload)=>{const b=structuredClone(previewBoard),texts=['Take off shoes','Check their phone','Get a snack','Change clothes','Watch TV','Take a shower'],points=[34,23,18,12,8,5];if(action==='team')b.active=payload.team;if(action==='multiplier')b.multiplier=payload.value;if(action==='reveal'&&!b.answers[payload.index].revealed){const i=payload.index;b.answers[i]={revealed:true,text:texts[i],points:points[i]};b.bank+=points[i]*b.multiplier;b.feedback={type:'hit',rank:i+1,text:texts[i],id:crypto.randomUUID()}}if(action==='strike'){b.strikes=Math.min(3,b.strikes+1);b.feedback={type:'miss',text:'Not on the board',id:crypto.randomUUID()}}if(action==='award'&&!b.awarded){b.teams[b.active].score+=b.bank;b.awarded=true}previewBoard=b;render(b)};render(previewBoard);
+}

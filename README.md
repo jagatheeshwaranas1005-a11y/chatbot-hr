@@ -1,0 +1,71 @@
+# Survey Showdown
+
+A Streamlit survey guessing game for two teams. Collect anonymous audience answers **before** the event, review the rankings, then run the show with a host and projector screen.
+
+## Open on this computer
+
+Double-click **Start Game.cmd** and open **http://localhost:8501**. The launcher prints the host password; the same password is saved privately in `data/host_password.txt`. Expand the sidebar to sign in. The app is already running locally if this was just created for you.
+
+Dependencies have been installed in `.deps` on this PC. The launcher uses the embedded Python already installed in the Music workspace. On another computer, install Python 3.11+ and run:
+
+```powershell
+python -m pip install -r requirements.txt
+python run_local.py
+```
+
+The launcher creates a password if `HOST_PASSWORD` is not set. For direct hosting with Streamlit, set that secret yourself and run `streamlit run app.py`.
+
+## Run your event
+
+1. Sign in from the sidebar and **Create new event**. Save its six-character code.
+2. In **Question studio → Questions & teams**, add one question per line and name the teams. New events include three practice rounds; replace those questions before sharing the survey.
+3. Host the app on an address everyone can reach. In **Audience & QR**, enter that public URL, download the QR, and share it before the game. Phones must be able to access that URL; `localhost` only works on your own computer.
+4. People scan and submit short answers to all questions. Use **Refresh counts** for the current total. Export collected responses as a backup.
+5. Close the survey. In **Question studio → Review & publish rankings**, group equivalent answers, such as `tv = television`. All variants should point directly to the final label: avoid chained mappings. Edit display labels and add other accepted guesses separated by semicolons. Grouping is manual so the host decides which meanings belong together.
+6. Choose 3–6 answers and publish. The game uses response counts as points, sorts ties alphabetically, and closes collection. Republish only when you intend to reset game scores.
+7. Open **Game board** on the host laptop. Open the **projector screen** link from Audience & QR on the display. It updates every second and receives only revealed answers.
+8. **Enable sounds** on the host or projector with the speaker button. Enable only one to avoid doubling the sound. Browsers require a user click before audio can play. Fullscreen is available within the board.
+
+The host checks typed guesses, or reveals a tile manually when a valid wording is not in the accepted guesses. Rank 1 has the biggest celebration; ranks 2 and 3 have distinct fanfares and confetti. Lower ranked hits have a short chime. Unranked answers get a buzzer and strike. Repeat answers do not add strikes or points.
+
+Select a team to choose who is guessing or who wins a steal. Choose a 1×, 2×, or 3× multiplier before revealing. Award the round bank once, then move to the next question. After three strikes the host switches teams manually; the host decides who receives the bank. Undo restores up to 20 previous actions, including awards. Keys inside the board: **1–6** reveal, **X** strike, **U** undo. Refresh the host page if another host has changed the event.
+
+## CSV collection for 600 people
+
+You can collect responses in a separate form service and import its CSV. Use the downloadable template: **one respondent per row**, with columns `q1`, `q2`, etc. Rename the exported question headers to match the app's question IDs. Blank answers are excluded from that question's denominator; the import needs at least one question column. UTF-8 CSV, commas, quoted cells, and a BOM are supported. Answer length is capped at 120 characters and files at 20,000 respondents / 10 MB.
+
+Importing the exact same file twice does nothing the second time. Modified or overlapping exports are separate batches, so import a single final export to avoid counting the same respondents twice. Native responses and imported responses are combined. Keep collection open while importing; close it before publishing.
+
+## Streamlit hosting
+
+Deploy this directory to your Streamlit host with entry point `app.py` and `requirements.txt`. Do not upload `.deps`, `data`, secrets, or screenshots. Configure secrets using the host's settings; see `.streamlit/secrets.example.toml`.
+
+```toml
+HOST_PASSWORD = "a-long-random-host-password"
+SURVEY_SIGNING_KEY = "a-different-long-random-value"
+PUBLIC_APP_URL = "https://your-app.streamlit.app"
+DATABASE_URL = "postgresql+psycopg://user:password@host:5432/database?sslmode=require"
+```
+
+Keep the signing key stable through the collection period. PostgreSQL support is included but has **not been tested against a live database** in this build. SQLite is the default at `data/showdown.db`, with WAL, transactions, and a 30-second busy timeout. Use a persistent disk if keeping SQLite. A temporary hosting filesystem can lose event data on restart; use a durable database for the real event.
+
+**Capacity:** a local database test saved 600 submissions with 32 concurrent workers in about 2.9 seconds. This is not a test of 600 browser sessions or your network and hosting plan. Streamlit keeps a WebSocket for each connected user, so rehearse the actual plan before the event. External form collection + CSV import keeps those audience connections off the game host. For replicas, configure sticky sessions and a shared database. [Streamlit architecture](https://docs.streamlit.io/develop/concepts/architecture/architecture).
+
+The public survey collects no names or emails. A signed personal link prevents accidental resubmission after refreshing that link; it is **not one-person verification**. A person who opens a fresh generic QR link can submit again. Share only the generic QR link; don't share individual participant URLs. Host access uses a shared password over the app's HTTPS connection. Keep event codes private until sharing; projector links are public to anyone with the code.
+
+## Project files and checks
+
+- `app.py`: host login, survey, QR, CSV import, answer review, projector.
+- `game.py`: scoring rules, normalization, aggregation, SQLite/PostgreSQL persistence and concurrent update checks.
+- `frontend/`: custom Streamlit game board, synthesized audio, rank effects, keyboard controls, reduced-motion support. Google Fonts are optional; system fonts provide a fallback. No audio files or external sound downloads are needed.
+- `tests/`: game rules, answer masking, CSV, duplicate prevention, concurrent storage, and Streamlit UI tests.
+
+With a normal Python install: `python run_tests.py`.
+
+With this PC's embedded Python:
+
+```powershell
+& '..\AI Proofing\VLM\LAMAR\python_embed\python.exe' run_tests.py
+```
+
+No public deployment has been made. The event host must supply the public app URL and hosting secrets before distributing the QR.

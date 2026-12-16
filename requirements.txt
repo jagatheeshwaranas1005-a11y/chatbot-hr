@@ -1,0 +1,4 @@
+streamlit>=1.40,<2
+qrcode[pil]>=8,<9
+SQLAlchemy>=2,<3
+psycopg[binary]>=3,<4
