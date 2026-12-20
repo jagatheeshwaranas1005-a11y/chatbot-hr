@@ -41,7 +41,7 @@ class AppTests(unittest.TestCase):
         self.assertIn("Invite the crowd", [t.value for t in app.title])
         app.sidebar.radio[0].set_value("Question studio").run(timeout=20)
         self.assertFalse(app.exception)
-        self.assertEqual(len(app.tabs), 2)
+        self.assertEqual(len(app.tabs), 3)
 
     def test_survey_submit_and_closed(self):
         app = AppTest.from_file(str(ROOT / "app.py"))

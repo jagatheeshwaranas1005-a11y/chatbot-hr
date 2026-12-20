@@ -3,7 +3,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
 root = Path(__file__).resolve().parent
-files = ["app.py", "game.py", "run_local.py", "run_tests.py", "package_release.py", "requirements.txt", "README.md", "DESIGN.md", "VALIDATION.md", "Start Game.cmd", ".gitignore", ".streamlit/config.toml", ".streamlit/secrets.example.toml"]
+files = ["app.py", "game.py", "run_local.py", "run_tests.py", "package_release.py", "requirements.txt", "README.md", "DESIGN.md", "VALIDATION.md", "Start Game.cmd", "manual-questions-template.csv", ".gitignore", ".streamlit/config.toml", ".streamlit/secrets.example.toml"]
 target = root.parent / "survey-showdown.zip"
 with ZipFile(target, "w", ZIP_DEFLATED) as archive:
     paths = [root / name for name in files]

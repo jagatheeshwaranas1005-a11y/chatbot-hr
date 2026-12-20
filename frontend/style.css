@@ -48,3 +48,16 @@ button.primary:disabled{color:#eff0f1;background:#363c42;border-color:#626c76}
 .answer.revealed .answertext{color:#fff5d6}
 .answer.revealed .answerpoints,.answer.revealed .rank{color:#ffd27a}
 .multis button.selected:disabled{color:#ffd27a;background:#403624;border-color:#8f7243}
+
+.answer-clock{display:grid;grid-template-columns:auto auto;column-gap:12px;align-items:center;padding:6px 14px;border:1px solid #655339;border-radius:10px;background:#302a20;min-width:160px}
+.answer-clock .clock-label{font-size:11px;color:#e3d7bf}
+.answer-clock strong{grid-row:span 2;font:600 30px/1.1 Sora,system-ui;color:#ffd27a;font-variant-numeric:tabular-nums;letter-spacing:-1px}
+#clock-state{font-size:10px;color:#e3d7bf;min-width:68px}
+.answer-clock.urgent{background:#492a27;border-color:#cd6d5c}
+.answer-clock.urgent strong,.answer-clock.urgent #clock-state{color:#ffc0b1}
+.timer-controls{display:flex;gap:7px;flex-wrap:wrap}
+.timer-controls button{flex:1;padding:9px 8px;font-size:12px;min-height:44px;white-space:nowrap}
+.timer-panel .micro{color:#bdc5cb}
+@media(max-width:1000px){.topbar .status{display:none}}
+@media(max-width:600px){.answer-clock{min-width:88px;padding:6px 8px;column-gap:5px;grid-template-columns:1fr;text-align:center}.answer-clock .clock-label{font-size:9px}.answer-clock strong{grid-row:auto;font-size:25px}#clock-state{font-size:9px;min-width:0}.topbar{gap:8px}.timer-controls button{font-size:13px}}
+@media(max-width:360px){.brand{font-size:12px}.brandmark{width:26px;height:26px}.answer-clock{min-width:76px;padding:5px}.brand{gap:5px}}

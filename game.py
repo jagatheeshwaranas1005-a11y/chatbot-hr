@@ -5,6 +5,7 @@ import io
 import json
 import re
 import secrets
+import time
 import unicodedata
 from collections import Counter
 from datetime import datetime, timezone
@@ -19,6 +20,15 @@ def normalize(value):
     return " ".join(re.sub(r"[^\w\s]", " ", value).split())
 
 
+def fresh_timer():
+    return {"id": secrets.token_hex(8), "status": "idle", "remaining": 60, "deadline": None}
+
+
+def timer_due(state, now=None):
+    timer = state.get("timer", {})
+    return timer.get("status") == "running" and timer.get("deadline") is not None and timer["deadline"] <= (time.time() if now is None else now)
+
+
 def demo_game():
     questions = [
         ("Name something people do first when they get home.", [("Take off shoes", 34), ("Check their phone", 23), ("Get a snack", 18), ("Change clothes", 12), ("Watch TV", 8), ("Take a shower", 5)]),
@@ -27,11 +37,13 @@ def demo_game():
     ]
     return {"teams": [{"name": "Team Ember", "score": 0}, {"name": "Team Tide", "score": 0}], "active": 0,
             "round": 0, "bank": 0, "strikes": 0, "multiplier": 1, "awarded": False,
-            "revealed": [], "feedback": None, "history": [], "demo": True,
+            "revealed": [], "feedback": None, "history": [], "demo": True, "timer": fresh_timer(),
             "questions": [{"id": f"q{i+1}", "text": text, "answers": [{"text": a, "points": p, "aliases": []} for a, p in answers], "respondents": 100} for i, (text, answers) in enumerate(questions)]}
 
 
 MAX_TEAMS = 10
+MAX_QUESTIONS = 25
+MAX_ANSWERS = 6
 
 
 def configure_teams(original, names):
@@ -52,26 +64,59 @@ def configure_teams(original, names):
     if state["teams"] != original["teams"]:
         # Old snapshots contain the old roster; undo must not drop newly added teams.
         state["history"] = []
+        state["timer"] = fresh_timer()
     return state
 
 
-def apply_action(original, action, payload=None):
+def apply_action(original, action, payload=None, now=None):
     """Return a new state. Never trust hidden-answer or score data from a browser."""
     state = copy.deepcopy(original)
     payload = payload or {}
+    now = time.time() if now is None else now
+    if "timer" not in state:
+        state["timer"] = {**fresh_timer(), "id": "ready"}
     q = state["questions"][state["round"]]
+    # The server deadline wins over late guesses, pauses, and award clicks.
+    if action != "undo" and action != "timer_expired" and timer_due(state, now):
+        return apply_action(state, "timer_expired", {"timer_id": state["timer"]["id"]}, now=now)
     if action == "undo":
         if state["history"]:
             previous = state["history"][-1]
             previous["history"] = state["history"][:-1]
+            previous["timer"] = fresh_timer()
             return previous
         return state
     old = copy.deepcopy(original)
-    if action == "team":
+    if payload.get("timer_id") is not None and payload["timer_id"] != state["timer"]["id"]:
+        return state
+    if action in ("guess", "reveal", "strike") and state["timer"]["status"] == "expired":
+        return state
+    if action == "timer_expired":
+        if not timer_due(state, now) or payload.get("timer_id") != state["timer"]["id"]:
+            return state
+        state["strikes"] = min(3, state["strikes"] + 1)
+        state["timer"].update(status="expired", remaining=0, deadline=None)
+        state["feedback"] = {"type": "miss", "text": "Time's up! No answer submitted — strike.", "id": secrets.token_hex(6)}
+    elif action in ("timer_start", "timer_pause", "timer_reset"):
+        if state["awarded"] or len(state["revealed"]) == len(q["answers"]):
+            raise ValueError("This round is finished. Start the next round to use the timer.")
+        timer = state["timer"]
+        if action == "timer_reset":
+            state["timer"] = fresh_timer()
+        elif action == "timer_pause" and timer["status"] == "running":
+            timer.update(remaining=max(0, timer["deadline"] - now), deadline=None, status="paused")
+        elif action == "timer_start" and timer["status"] != "running":
+            seconds = timer["remaining"] if timer["status"] == "paused" else 60
+            if timer["status"] != "paused":
+                state["timer"] = timer = fresh_timer()
+            timer.update(status="running", remaining=seconds, deadline=now + seconds)
+    elif action == "team":
         index = int(payload["team"])
         if not 0 <= index < len(state["teams"]):
             raise ValueError("Select a team on the scoreboard.")
         state["active"] = index
+        if index != original["active"]:
+            state["timer"] = fresh_timer()
     elif action == "multiplier":
         if state["revealed"] or state["bank"] or state["awarded"]:
             raise ValueError("Choose a multiplier before revealing answers.")
@@ -102,11 +147,17 @@ def apply_action(original, action, payload=None):
             state["revealed"].append(index)
             state["bank"] += q["answers"][index]["points"] * state["multiplier"]
             state["feedback"] = {"type": "hit", "rank": index + 1, "text": q["answers"][index]["text"], "id": secrets.token_hex(6)}
+        if index not in original["revealed"]:
+            was_running = state["timer"]["status"] == "running"
+            state["timer"] = fresh_timer()
+            if was_running and state["strikes"] < 3 and len(state["revealed"]) < len(q["answers"]):
+                state["timer"].update(status="running", deadline=now + 60)
     elif action == "award":
         if state["awarded"]:
             raise ValueError("Points have already been awarded.")
         state["teams"][state["active"]]["score"] += state["bank"]
         state["awarded"] = True
+        state["timer"] = fresh_timer()
         state["feedback"] = {"type": "award", "text": "Round awarded", "id": secrets.token_hex(6)}
     elif action == "next":
         if state["round"] + 1 >= len(state["questions"]):
@@ -114,6 +165,7 @@ def apply_action(original, action, payload=None):
         if state["bank"] and not state["awarded"]:
             raise ValueError("Award the round points before moving on.")
         state.update(round=state["round"] + 1, revealed=[], bank=0, strikes=0, awarded=False, feedback=None)
+        state["timer"] = fresh_timer()
     else:
         raise ValueError("Unknown game action.")
     # History is bounded and contains no recursive chains.
@@ -127,7 +179,7 @@ def public_board(state, host=False):
     return {**{k: state[k] for k in ("teams", "active", "round", "bank", "strikes", "multiplier", "awarded", "feedback", "demo")},
             "question": q["text"], "respondents": q.get("respondents", 0), "totalRounds": len(state["questions"]),
             "answers": [{"text": a["text"] if i in state["revealed"] else "", "points": a["points"] if i in state["revealed"] else None, "revealed": i in state["revealed"]} for i, a in enumerate(q["answers"])],
-            "host": host}
+            "host": host, "manual": q.get("manual", False), "timer": copy.deepcopy(state.get("timer") or {"id": "ready", "status": "idle", "remaining": 60, "deadline": None}), "server_now": time.time()}
 
 
 def aggregate(responses, question_id, aliases=None):
@@ -157,6 +209,53 @@ def parse_csv(content, question_ids):
     if not rows:
         raise ValueError("The CSV has no answers.")
     return rows
+
+
+def parse_ranked_csv(content):
+    """One row per ranked answer; question order follows its first appearance."""
+    reader = csv.DictReader(io.StringIO(content.lstrip("\ufeff")))
+    if not reader.fieldnames or not {"question", "answer", "points"}.issubset(reader.fieldnames):
+        raise ValueError("CSV needs columns: question, answer, points. Optional: aliases.")
+    grouped = {}
+    for line, row in enumerate(reader, 2):
+        if line > MAX_QUESTIONS * MAX_ANSWERS + 1:
+            raise ValueError(f"Use at most {MAX_QUESTIONS} questions with {MAX_ANSWERS} answers each.")
+        question, answer, points = (str(row.get(k) or "").strip() for k in ("question", "answer", "points"))
+        if not normalize(question) or len(question) > 180:
+            raise ValueError(f"Row {line}: enter a question of 1–180 characters.")
+        if not normalize(answer) or len(answer) > 80:
+            raise ValueError(f"Row {line}: enter an answer of 1–80 characters.")
+        if not re.fullmatch(r"[0-9]{1,6}", points):
+            raise ValueError(f"Row {line}: points must be a whole number from 0 to 999999.")
+        aliases = [a.strip() for a in str(row.get("aliases") or "").split(";") if a.strip()]
+        if any(not normalize(a) or len(a) > 120 for a in aliases):
+            raise ValueError(f"Row {line}: accepted guesses must be 1–120 characters.")
+        key = normalize(question)
+        if key not in grouped:
+            if len(grouped) >= MAX_QUESTIONS:
+                raise ValueError(f"Import at most {MAX_QUESTIONS} questions.")
+            grouped[key] = {"id": f"q{len(grouped)+1}", "text": question, "answers": [], "respondents": 0, "manual": True}
+        q = grouped[key]
+        if len(q["answers"]) >= MAX_ANSWERS:
+            raise ValueError(f"Question '{q['text']}' has more than {MAX_ANSWERS} answers.")
+        existing = {normalize(value) for a in q["answers"] for value in [a["text"], *a["aliases"]]}
+        if existing.intersection({normalize(answer), *(normalize(a) for a in aliases)}):
+            raise ValueError(f"Row {line}: an answer or accepted guess matches another answer to this question.")
+        q["answers"].append({"text": answer, "points": int(points), "aliases": aliases})
+    if not grouped:
+        raise ValueError("The CSV has no questions and answers.")
+    for q in grouped.values():
+        q["answers"].sort(key=lambda a: -a["points"])
+    return list(grouped.values())
+
+
+def load_ranked_game(original, content):
+    state = copy.deepcopy(original)
+    state.update(questions=parse_ranked_csv(content), round=0, active=0, bank=0, strikes=0,
+                 multiplier=1, revealed=[], awarded=False, history=[], feedback=None, demo=False, timer=fresh_timer())
+    for team in state["teams"]:
+        team["score"] = 0
+    return state
 
 
 class Conflict(ValueError):
@@ -189,7 +288,22 @@ class Store:
             raise ValueError("Event not found. Check the event code.")
         return json.loads(row["state"]), row["version"], bool(row["survey_open"])
 
-    def save(self, code, state, version, survey_open=None):
+    def tick(self, code, now=None):
+        """Settle one expired attempt once, even with multiple host/projector polls."""
+        now = time.time() if now is None else now
+        for _ in range(3):
+            state, version, opened = self.get(code)
+            if not timer_due(state, now):
+                return state, version, opened
+            expired = apply_action(state, "timer_expired", {"timer_id": state["timer"]["id"]}, now=now)
+            try:
+                self.save(code, expired, version)
+                return expired, version + 1, opened
+            except Conflict:
+                continue
+        return self.get(code)
+
+    def save(self, code, state, version, survey_open=None, require_no_responses=False):
         values = {"state": json.dumps(state), "version": version + 1}
         if survey_open is not None:
             values["survey_open"] = int(survey_open)
@@ -200,6 +314,8 @@ class Store:
             if current is None or current["version"] != version:
                 raise Conflict("Another host changed this event. Refresh and try again.")
             existing = json.loads(current["state"])
+            if require_no_responses and conn.execute(select(self.responses.c.id).where(self.responses.c.event == code).limit(1)).first():
+                raise ValueError("This event already has survey responses. Create a new event for manual questions.")
             schema = lambda s: [(q["id"], q["text"]) for q in s["questions"]]
             if schema(existing) != schema(state) and conn.execute(select(self.responses.c.id).where(self.responses.c.event == code).limit(1)).first():
                 raise ValueError("Questions are locked because responses have arrived. Create a new event.")

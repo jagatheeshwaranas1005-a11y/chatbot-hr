@@ -30,6 +30,19 @@ The host checks typed guesses, or reveals a tile manually when a valid wording i
 
 Select a team to choose who is guessing or who wins a steal. Choose a 1×, 2×, or 3× multiplier before revealing. Award the round bank once, then move to the next question. After three strikes the host switches teams manually; the host decides who receives the bank. Undo restores up to 20 previous actions, including awards. Keys inside the board: **1–6** reveal, **X** strike, **U** undo. Refresh the host page if another host has changed the event.
 
+### One-minute answer timer
+
+In **Game board**, select the guessing team and click **Start 60s** in the **60 seconds per answer** panel when you finish reading the question. The host and projector show the same countdown.
+
+- Submit a guess with **Check answer** or **Enter** before the clock reaches zero. Typing without submitting does not stop the timer.
+- While the timer is running, a new correct answer or a wrong guess automatically starts a fresh 60 seconds for the next attempt. Revealing an answer or adding a strike manually follows the same rule. An already revealed answer does not reset the clock.
+- If time expires, the server adds **one strike**, plays the usual miss effect if sound is enabled, and stops at **0:00**. It will not keep adding strikes. Click **Start 60s** to begin another attempt.
+- **Pause** freezes the remaining time. **Resume** continues it. **Reset** stops the clock and prepares a fresh minute; it does not add a strike.
+- Changing teams, awarding points, starting the next round, or revealing all answers stops the clock. It also stops after the third strike. The host can start a fresh timer for a steal attempt after selecting another team.
+- Undoing an action restores the game values and stops the timer at a fresh minute, preventing an expired timer from immediately adding the strike again.
+
+The timer uses a saved server deadline, so refreshing the page does not give extra time. The host and projector check expiration every second while connected. If both are closed, the deadline is still retained and one timeout strike is applied when either view is opened again. Existing saved events gain the timer automatically; no database migration is needed.
+
 With more than two teams, the host and projector show every team in a compact scoreboard. Select any team's card on the host board to give it control or award it the bank. You can add teams to an existing event; scores remain attached to their numbered slots. Reducing the count removes teams from the end, and teams with points cannot be removed. Names must be unique. Saving a roster change clears undo history so undo cannot restore an outdated roster. Strikes remain attached to the current round and are cleared for the next round; selecting another team does not clear them.
 
 To update an existing Streamlit deployment, replace `app.py`, `game.py`, and the contents of `frontend/` in the deployed project, then redeploy. Existing events and surveys use the same database format; no database migration is required. Export responses before redeploying if you use the host's temporary local disk.
@@ -37,6 +50,23 @@ To update an existing Streamlit deployment, replace `app.py`, `game.py`, and the
 Include `.streamlit/config.toml` when deploying to keep the default dark theme. Native survey and setup controls follow Streamlit's selected theme, including a user-selected light theme. The game board has explicit dark surfaces and contrasting text; revealed answers and disabled controls retain readable text. If a browser still shows old colours after an update, refresh the page with Ctrl+F5 (Cmd+Shift+R on a Mac).
 
 ## CSV collection for 600 people
+
+### Ready-made questions and answers — no poll
+
+Use **Question studio → Import ready-made game**. Download `manual-questions-template.csv`, replace its rows with your own content, and save as CSV UTF-8. Use one row per answer:
+
+```csv
+question,answer,points,aliases
+Name a party food.,Pizza,50,pizzas
+Name a party food.,Biryani,30,
+Name a party food.,Sandwiches,20,sandwich
+```
+
+Repeat exactly the same question text for all of its answers. `aliases` is optional and accepts alternate guesses separated by semicolons. Points are whole numbers from 0 to 999999 and do not need to total 100. Import up to 25 questions, each with 1–6 answers. Question order follows the first appearance in the file; answers rank by points, highest first, with CSV order breaking ties.
+
+Upload the file, inspect the preview, tick **Replace current questions and reset scores**, then click **Import and start game**. Select **Game board** in the sidebar. This closes the survey, keeps your team names, resets scores and timers, and loads the board immediately. No audience survey or ranking publication step is required. Use a new event if the current event already contains audience responses. The board labels these as host-prepared answers rather than claiming a survey was conducted.
+
+### Audience response CSV
 
 You can collect responses in a separate form service and import its CSV. Use the downloadable template: **one respondent per row**, with columns `q1`, `q2`, etc. Rename the exported question headers to match the app's question IDs. Blank answers are excluded from that question's denominator; the import needs at least one question column. UTF-8 CSV, commas, quoted cells, and a BOM are supported. Answer length is capped at 120 characters and files at 20,000 respondents / 10 MB.
 

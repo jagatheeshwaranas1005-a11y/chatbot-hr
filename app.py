@@ -15,7 +15,7 @@ import qrcode
 import streamlit as st
 from streamlit.components.v1 import declare_component
 
-from game import MAX_TEAMS, Store, aggregate, apply_action, configure_teams, demo_game, normalize, parse_csv, public_board
+from game import MAX_ANSWERS, MAX_QUESTIONS, MAX_TEAMS, Store, aggregate, apply_action, configure_teams, demo_game, fresh_timer, load_ranked_game, normalize, parse_csv, public_board, timer_due
 
 ROOT = Path(__file__).resolve().parent
 st.set_page_config(page_title="Survey Showdown", page_icon="⚡", layout="wide", initial_sidebar_state="collapsed")
@@ -110,7 +110,7 @@ def projector(code):
     @st.fragment(run_every="1s")
     def screen():
         try:
-            state, _, _ = store.get(code)
+            state, _, _ = store.tick(code)
             render_board(state, code)
         except ValueError as error:
             st.error(str(error))
@@ -198,7 +198,7 @@ def audience_tools(code, state, version, opened):
 
 def studio(code, state, version, opened):
     st.title("Question studio")
-    tab1, tab2 = st.tabs(["Questions & teams", "Review & publish rankings"])
+    tab1, tab2, tab3 = st.tabs(["Questions & teams", "Review & publish rankings", "Import ready-made game"])
     responses = store.list_responses(code)
     with tab1:
         st.subheader("Your teams")
@@ -211,13 +211,13 @@ def studio(code, state, version, opened):
                 name = state["teams"][i]["name"] if i < len(state["teams"]) else f"Team {i+1}"
                 names.append(columns[i % 2].text_input(f"Team {i+1} name", name, max_chars=24, key=f"team-name-{code}-{i}"))
             st.subheader("Survey questions")
-            questions = st.text_area("One question per line · up to 12 questions", "\n".join(q["text"] for q in state["questions"]), height=200, disabled=bool(responses))
+            questions = st.text_area(f"One question per line · up to {MAX_QUESTIONS} questions", "\n".join(q["text"] for q in state["questions"]), height=200, disabled=bool(responses))
             st.caption("Questions lock after the first response. Create a new event to change them. Team names can be changed any time.")
             save = st.form_submit_button("Save questions and teams", type="primary")
         if save:
             texts = [x.strip() for x in questions.splitlines() if x.strip()]
-            if not 1 <= len(texts) <= 12 or any(len(x) > 180 for x in texts):
-                st.error("Enter 1–12 questions, each under 180 characters.")
+            if not 1 <= len(texts) <= MAX_QUESTIONS or any(len(x) > 180 for x in texts):
+                st.error(f"Enter 1–{MAX_QUESTIONS} questions, each under 180 characters.")
             else:
                 changed = texts != [q["text"] for q in state["questions"]]
                 if changed and (responses or state["revealed"] or state["round"] or any(t["score"] for t in state["teams"])):
@@ -228,11 +228,35 @@ def studio(code, state, version, opened):
                         draft["questions"] = [{"id": f"q{i+1}", "text": text, "answers": [], "respondents": 0} for i, text in enumerate(texts)]
                         draft["demo"] = False
                         draft["history"] = []
+                        draft["timer"] = fresh_timer()
                     store.save(code, draft, version)
                     st.rerun()
+    with tab3:
+        st.subheader("Upload questions, answers and points")
+        st.write("Skip the audience poll. Upload one row per answer, repeating the question for each of its answers. Columns: question, answer, points, and optionally aliases (separated by semicolons).")
+        template = (ROOT / "manual-questions-template.csv").read_text(encoding="utf-8")
+        st.download_button("Download ready-made game CSV template", template, file_name="manual-questions-template.csv", mime="text/csv")
+        st.caption(f"Up to {MAX_QUESTIONS} questions and {MAX_ANSWERS} answers per question. Highest points rank first; tied answers keep their CSV order. Save as CSV UTF-8 from Excel.")
+        if responses:
+            st.info("This event has audience responses. Create a new event to upload a ready-made game.")
+        upload = st.file_uploader("Questions and ranked answers CSV", type="csv", key=f"manual-game-{code}", disabled=bool(responses))
+        if upload:
+            try:
+                draft = load_ranked_game(state, upload.getvalue().decode("utf-8-sig"))
+                preview = [{"Question": q["text"], "Rank": i+1, "Answer": a["text"], "Points": a["points"], "Accepted guesses": "; ".join(a["aliases"])} for q in draft["questions"] for i, a in enumerate(q["answers"])]
+                st.dataframe(preview, hide_index=True, use_container_width=True)
+                replace = st.checkbox("Replace current questions and reset scores", key=f"confirm-manual-{code}")
+                if st.button("Import and start game", type="primary", disabled=not replace or bool(responses)):
+                    store.save(code, draft, version, survey_open=False, require_no_responses=True)
+                    st.session_state[f"manual-loaded-{code}"] = True
+                    st.rerun()
+            except (ValueError, UnicodeDecodeError) as error:
+                st.error(str(error))
+        if st.session_state.get(f"manual-loaded-{code}"):
+            st.success("Your ready-made game is loaded. Select Game board in the sidebar to play.")
     with tab2:
         if not responses:
-            st.info("Collect survey responses or import a CSV to build the real answer board. The game board currently uses practice answers if the original questions are unchanged.")
+            st.info("Use Import ready-made game to upload questions with points directly. This review tab is for ranking collected audience responses.")
             return
         st.write("Group similar answers before publishing. Counts become points; only the top answers appear in the game. Ties are ordered alphabetically.")
         top = st.select_slider("Answers per board", options=[3, 4, 5, 6], value=6)
@@ -282,7 +306,7 @@ def studio(code, state, version, opened):
             st.info("Close the survey in Audience & QR before publishing. This makes sure the rankings include the final submissions.")
         if st.button("Publish rankings & close survey", type="primary", disabled=opened or not valid or not consent):
             draft = copy.deepcopy(state)
-            draft.update(questions=drafts, round=0, bank=0, strikes=0, multiplier=1, revealed=[], awarded=False, history=[], feedback=None, demo=False)
+            draft.update(questions=drafts, round=0, bank=0, strikes=0, multiplier=1, revealed=[], awarded=False, history=[], feedback=None, demo=False, timer=fresh_timer())
             for team in draft["teams"]:
                 team["score"] = 0
             store.save(code, draft, version, survey_open=False)
@@ -302,15 +326,21 @@ def main():
     authenticated = host_login()
     if not authenticated:
         st.sidebar.caption("Open the sidebar to sign in. Rehearsal actions below stay in this session.")
-        demo = st.session_state.setdefault("demo", demo_game())
-        action = render_board(demo, "rehearsal", host=True)
-        if action and action.get("id") != st.session_state.get("last-demo"):
-            st.session_state["last-demo"] = action["id"]
-            try:
-                st.session_state.demo = apply_action(demo, action["action"], action.get("payload"))
-                st.rerun()
-            except ValueError as error:
-                st.warning(str(error))
+        @st.fragment(run_every="1s")
+        def rehearsal():
+            demo = st.session_state.setdefault("demo", demo_game())
+            if timer_due(demo):
+                demo = apply_action(demo, "timer_expired", {"timer_id": demo["timer"]["id"]})
+                st.session_state.demo = demo
+            action = render_board(demo, "rehearsal", host=True)
+            if action and action.get("id") != st.session_state.get("last-demo"):
+                st.session_state["last-demo"] = action["id"]
+                try:
+                    st.session_state.demo = apply_action(demo, action["action"], action.get("payload"))
+                    st.rerun()
+                except ValueError as error:
+                    st.warning(str(error))
+        rehearsal()
         return
     with st.sidebar.expander("Event selection", expanded=not bool(code)):
         with st.form("open-event"):
@@ -348,12 +378,19 @@ def main():
         elif not state["questions"][state["round"]]["answers"]:
             st.info("The answer board is empty. Collect responses and publish rankings in Question studio.")
         else:
-            action = render_board(state, code, host=True)
-            if action and action.get("id") != st.session_state.get(f"last-{code}"):
-                st.session_state[f"last-{code}"] = action["id"]
-                new_state = apply_action(state, action["action"], action.get("payload"))
-                store.save(code, new_state, version)
-                st.rerun()
+            @st.fragment(run_every="1s")
+            def live_board():
+                try:
+                    current, current_version, _ = store.tick(code)
+                    action = render_board(current, code, host=True)
+                    if action and action.get("id") != st.session_state.get(f"last-{code}"):
+                        st.session_state[f"last-{code}"] = action["id"]
+                        new_state = apply_action(current, action["action"], action.get("payload"))
+                        store.save(code, new_state, current_version)
+                        st.rerun()
+                except (ValueError, KeyError, TypeError) as error:
+                    st.warning(str(error))
+            live_board()
     except (ValueError, KeyError, TypeError) as error:
         st.warning(str(error))
 

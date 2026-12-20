@@ -2,7 +2,13 @@ GATE: OPEN — 32 design findings remain. No waivers were added.
 
 # Validation
 
-Eleven functional tests pass (latest full run: 5.8 seconds). JavaScript syntax checks and Python compilation pass. The local Streamlit health endpoint returned 200 in the initial build.
+Twenty-two functional tests pass (latest full run: 9.5 seconds). JavaScript syntax checks and Python compilation pass. The local Streamlit health endpoint returned 200 in the initial build.
+
+Question limit update: manual entry and ready-made CSV import now share a 25-question limit, with up to 6 answers each. Boundary checks accept a complete 150-answer file (25 × 6), preserve question IDs through q25, and reject a 26th question. Existing events require no database migration.
+
+Direct ranked-CSV import update: Question studio now provides an Import ready-made game tab, downloadable template, preview, and an explicit replacement/reset checkbox. Tests cover question and answer order, descending points, tie order, accepted guesses, invalid headers/scores/blank answers, duplicate or ambiguous guesses, limits, score/timer resets, persistence with a closed survey, and transaction-level protection for events with collected responses. The native studio UI was loaded with Streamlit AppTest; the uploader's file-selection interaction was not exercised in a browser. The existing open marketing-page design findings are unchanged.
+
+One-minute timer update (2026-12-21): added saved server deadlines, start/pause/resume/reset controls, automatic next-attempt timing, one-strike expiration, and host/projector polling. Tests exercise a full 60-second deadline using a controlled clock, late guesses, duplicate expiry, concurrent polling, pause/resume, reset, repeated answers, stale actions, legacy events, team changes, awards, final answers, and undo. A separate real Streamlit projector test used an isolated event with a shortened deadline; the database recorded exactly one timeout strike at version 2, and another tick did not change the version. Browser screenshots at 1440 and 390 also checked the clock and timer controls. A real-DOM fixture verified that repeated server-style renders do not replace a typed answer or lose its caret, including when paused. The full marketing-page gate remains open as previously reported.
 
 Text-visibility update: removed forced dark backgrounds from native Streamlit pages so a light theme cannot put dark text on a hard-coded dark surface. The board declares its own dark colour scheme, explicit heading/input/answer colours, readable placeholders, and opaque disabled-control text. Native primary buttons use white on dark orange in both themes. Asset version tags refresh cached board CSS and JavaScript after deployment.
 
@@ -12,7 +18,7 @@ The multi-team update adds tests for configuring ten teams in the host studio, p
 
 Ten-team host and projector screenshots were inspected at 1440 pixels; the compact projector fits within 1440×900. The ten-team host layout was also inspected at 390 pixels, with all ten teams visible in a two-column grid and host controls below the board. These checks use the real frontend in standalone preview mode; the saved ten-team roster was verified separately through Streamlit AppTest.
 
-The latest database-only burst test wrote 600 submissions using 32 workers in 2.27 seconds. This does not validate 600 WebSocket sessions, mobile devices, the venue network, or a hosting plan. PostgreSQL configuration is supported but was not exercised against a live service.
+The latest database-only burst test wrote 600 submissions using 32 workers in 3.65 seconds. This does not validate 600 WebSocket sessions, mobile devices, the venue network, or a hosting plan. PostgreSQL configuration is supported but was not exercised against a live service.
 
 AppTest exercised password login, host routing, survey submission, closed surveys, and publishing real rankings. Core tests cover repeat guesses, aliases, misses, multipliers, scoring, steals via team selection, undo, hidden-answer masking, CSV normalization, tie ordering, duplicate submissions/imports, closed collection, question locking, and concurrent host update rejection.
 
