@@ -24,9 +24,9 @@ class GameTests(unittest.TestCase):
         state = apply_action(state, 'bank')
         self.assertEqual([t['score'] for t in state['teams']], [34, 23])
         self.assertEqual(state['revealed'], [0, 1])
-        state = apply_action(state, 'award')
+        state = apply_action(state, 'finish')
         self.assertEqual([t['score'] for t in state['teams']], [34, 23])
-        self.assertTrue(state['awarded'])
+        self.assertEqual(state['round'], 1)
         with self.assertRaises(ValueError):
             apply_action(state, 'bank')
 
@@ -51,7 +51,7 @@ class GameTests(unittest.TestCase):
         state = apply_action(state, 'reveal', {'index': 0})
         self.assertEqual(state['bank'], 0)
         state = apply_action(state, 'reveal', {'index': 1})
-        state = apply_action(state, 'award')
+        state = apply_action(state, 'bank')
         self.assertEqual([t['score'] for t in state['teams']], [68, 46])
 
     def test_ten_teams_scoring_steal_and_undo(self):
@@ -59,7 +59,7 @@ class GameTests(unittest.TestCase):
         state = apply_action(state, "team", {"team": 8})
         state = apply_action(state, "guess", {"guess": "take off shoes"})
         state = apply_action(state, "team", {"team": 9})
-        state = apply_action(state, "award")
+        state = apply_action(state, "bank")
         self.assertEqual(state["teams"][9]["score"], 34)
         self.assertEqual(sum(t["score"] for t in state["teams"]), 34)
         self.assertEqual(len(public_board(state)["teams"]), 10)
@@ -73,7 +73,7 @@ class GameTests(unittest.TestCase):
 
     def test_roster_changes_preserve_points_and_guard_removals(self):
         state = apply_action(demo_game(), "reveal", {"index": 0})
-        state = apply_action(state, "award")
+        state = apply_action(state, "bank")
         state = configure_teams(state, ["Renamed team", "Team Tide", "New team"])
         self.assertEqual(state["teams"][0]["score"], 34)
         self.assertEqual(state["teams"][2]["score"], 0)
@@ -98,17 +98,18 @@ class GameTests(unittest.TestCase):
         self.assertEqual(repeat["bank"], 68)
         self.assertEqual(repeat["strikes"], 0)
         state = apply_action(state, "team", {"team": 1})
-        state = apply_action(state, "award")
+        state = apply_action(state, "bank")
         self.assertEqual(state["teams"][1]["score"], 68)
         with self.assertRaises(ValueError):
-            apply_action(state, "award")
+            apply_action(state, "bank")
         state = apply_action(state, "undo")
         self.assertEqual(state["teams"][1]["score"], 0)
         self.assertFalse(state["awarded"])
         state = apply_action(state, "undo")
         self.assertEqual(state["active"], 0)
-        with self.assertRaises(ValueError):
-            apply_action(state, "next")
+        finished = apply_action(state, "finish")
+        self.assertEqual(finished["bank"], 0)
+        self.assertEqual(finished["teams"][0]["score"], 0)
 
     def test_misses_aliases_and_public_masking(self):
         state = demo_game()

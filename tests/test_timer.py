@@ -90,7 +90,7 @@ class TimerTests(unittest.TestCase):
         self.assertEqual(state["timer"]["status"], "idle")
         state = apply_action(state, "timer_start", now=120)
         state = apply_action(state, "reveal", {"index": 0}, now=130)
-        state = apply_action(state, "award", now=140)
+        state = apply_action(state, "finish", now=140)
         self.assertEqual(state["timer"]["status"], "idle")
         undone = apply_action(state, "undo", now=999)
         self.assertEqual(undone["timer"]["status"], "idle")

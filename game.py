@@ -77,7 +77,7 @@ def apply_action(original, action, payload=None, now=None):
         state["timer"] = {**fresh_timer(), "id": "ready"}
     q = state["questions"][state["round"]]
     # The server deadline wins over late guesses, pauses, and award clicks.
-    if action != "undo" and action != "timer_expired" and timer_due(state, now):
+    if action not in ("undo", "timer_expired", "finish", "award", "next") and timer_due(state, now):
         return apply_action(state, "timer_expired", {"timer_id": state["timer"]["id"]}, now=now)
     if action == "undo":
         if state["history"]:
@@ -164,20 +164,19 @@ def apply_action(original, action, payload=None, now=None):
         team["score"] += points
         state.update(bank=0, strikes=0, timer=fresh_timer())
         state["feedback"] = {"type": "award", "continued": True, "text": f"{points} points banked for {team['name']}. Select the next team to continue.", "id": secrets.token_hex(6)}
-    elif action == "award":
-        if state["awarded"]:
-            raise ValueError("Points have already been awarded.")
-        state["teams"][state["active"]]["score"] += state["bank"]
-        state["awarded"] = True
-        state["timer"] = fresh_timer()
-        state["feedback"] = {"type": "award", "text": "Round awarded", "id": secrets.token_hex(6)}
-    elif action == "next":
-        if state["round"] + 1 >= len(state["questions"]):
-            raise ValueError("This is the final round. Add more questions in the studio.")
-        if state["bank"] and not state["awarded"]:
-            raise ValueError("Award the round points before moving on.")
-        state.update(round=state["round"] + 1, revealed=[], bank=0, strikes=0, awarded=False, feedback=None)
-        state["timer"] = fresh_timer()
+    elif action in ("finish", "award", "next"):
+        # Old clients' award/next actions also finish without crediting any score.
+        last = state["round"] + 1 >= len(state["questions"])
+        if last and state["awarded"]:
+            raise ValueError("The game is already finished.")
+        discarded = state["bank"]
+        state.update(bank=0, strikes=0, timer=fresh_timer())
+        if last:
+            state["awarded"] = True
+        else:
+            state.update(round=state["round"] + 1, revealed=[], awarded=False,
+                         active=(state["active"] + 1) % len(state["teams"]))
+        state["feedback"] = {"type": "notice", "text": f"{'Game' if last else 'Round'} finished. {discarded} unawarded points cleared.", "id": secrets.token_hex(6)}
     else:
         raise ValueError("Unknown game action.")
     # History is bounded and contains no recursive chains.

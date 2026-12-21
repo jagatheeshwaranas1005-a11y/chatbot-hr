@@ -2,9 +2,9 @@ GATE: OPEN — 32 design findings remain. No waivers were added.
 
 # Validation
 
-Twenty-six functional tests pass (latest full run: 7.2 seconds). JavaScript syntax checks and Python compilation pass. The local Streamlit health endpoint returned 200 in the initial build.
+Thirty functional tests pass (latest full run: 10.1 seconds). JavaScript syntax checks and Python compilation pass. The local Streamlit health endpoint returned 200 in the initial build.
 
-Bank-and-continue update: added a separate bank action that credits pending points to the selected team, clears pending points and turn strikes, stops the clock, and leaves the current board open. Final award still closes the round. Regression checks cover Team A banking before Team B answers, independent team scores, undo, turn reset, duplicate credit prevention, multipliers, and avoiding re-scoring already revealed answers. Existing already-awarded rounds stay closed unless the host undoes the final award.
+Bank-and-finish update: Bank points & continue is the only score-crediting action. Finish round discards pending points, resets the turn, loads the next question, and selects the next team, leaving banked scores unchanged. The final question ends the game without advancing. Legacy award and next action names also finish without awarding points, protecting against old cached clients. Tests cover discarded points, banked totals, turn/timer reset, undo across question changes, ten-team rotation, final-question handling, and old action names. The frontend has one Finish round button and no separate Next round button.
 
 Correct-answer-only timer reset: wrong guesses and manual strikes preserve the current deadline, timer ID, and paused remaining time. A new correct answer or manual reveal refreshes the minute; repeats do not. The third strike stops at the actual remaining time. Regression checks cover a wrong guess at 59 seconds followed by timeout at 60 seconds, manual strikes, paused timers, repeats, and correct-answer resets.
 
@@ -22,7 +22,7 @@ The multi-team update adds tests for configuring ten teams in the host studio, p
 
 Ten-team host and projector screenshots were inspected at 1440 pixels; the compact projector fits within 1440×900. The ten-team host layout was also inspected at 390 pixels, with all ten teams visible in a two-column grid and host controls below the board. These checks use the real frontend in standalone preview mode; the saved ten-team roster was verified separately through Streamlit AppTest.
 
-The latest database-only burst test wrote 600 submissions using 32 workers in 3.03 seconds. This does not validate 600 WebSocket sessions, mobile devices, the venue network, or a hosting plan. PostgreSQL configuration is supported but was not exercised against a live service.
+The latest database-only burst test wrote 600 submissions using 32 workers in 3.33 seconds. This does not validate 600 WebSocket sessions, mobile devices, the venue network, or a hosting plan. PostgreSQL configuration is supported but was not exercised against a live service.
 
 AppTest exercised password login, host routing, survey submission, closed surveys, and publishing real rankings. Core tests cover repeat guesses, aliases, misses, multipliers, scoring, steals via team selection, undo, hidden-answer masking, CSV normalization, tie ordering, duplicate submissions/imports, closed collection, question locking, and concurrent host update rejection.
 
