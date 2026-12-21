@@ -39,7 +39,7 @@ class TimerTests(unittest.TestCase):
         resumed = apply_action(expired, "timer_start", now=200)
         self.assertEqual(resumed["timer"]["deadline"], 260)
 
-    def test_submitted_answer_gets_next_minute_but_repeat_does_not(self):
+    def test_only_correct_answers_reset_timer(self):
         running = self.start()
         answered = apply_action(running, "guess", {"guess": "take off shoes"}, now=140)
         self.assertEqual(answered["bank"], 34)
@@ -49,11 +49,24 @@ class TimerTests(unittest.TestCase):
         self.assertEqual(repeat["timer"], answered["timer"])
         missed = apply_action(repeat, "guess", {"guess": "not ranked"}, now=160)
         self.assertEqual(missed["strikes"], 1)
-        self.assertEqual(missed["timer"]["deadline"], 220)
+        self.assertEqual(missed["timer"], repeat["timer"])
         missed = apply_action(missed, "strike", now=170)
+        self.assertEqual(missed["timer"], repeat["timer"])
         missed = apply_action(missed, "strike", now=180)
         self.assertEqual(missed["strikes"], 3)
-        self.assertEqual(missed["timer"]["status"], "idle")
+        self.assertEqual(missed["timer"]["status"], "paused")
+        self.assertEqual(missed["timer"]["remaining"], 20)
+
+    def test_wrong_answer_does_not_delay_timeout_or_change_paused_time(self):
+        running = self.start()
+        missed = apply_action(running, "guess", {"guess": "not on board"}, now=159)
+        self.assertEqual(missed["timer"], running["timer"])
+        expired = apply_action(missed, "timer_expired", {"timer_id": missed["timer"]["id"]}, now=160)
+        self.assertEqual(expired["strikes"], 2)
+        self.assertEqual(expired["timer"]["status"], "expired")
+        paused = apply_action(running, "timer_pause", now=120)
+        missed = apply_action(paused, "guess", {"guess": "wrong"}, now=150)
+        self.assertEqual(missed["timer"], paused["timer"])
 
     def test_pause_resume_reset_and_stale_actions(self):
         running = self.start()

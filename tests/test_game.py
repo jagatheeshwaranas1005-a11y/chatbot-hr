@@ -9,6 +9,51 @@ from game import Conflict, Store, aggregate, apply_action, configure_teams, demo
 
 
 class GameTests(unittest.TestCase):
+    def test_bank_team_a_then_team_b_remaining_answers(self):
+        state = apply_action(demo_game(), 'reveal', {'index': 0})
+        state = apply_action(state, 'bank')
+        self.assertEqual(state['teams'][0]['score'], 34)
+        self.assertEqual(state['bank'], 0)
+        self.assertEqual(state['revealed'], [0])
+        self.assertFalse(state['awarded'])
+        with self.assertRaises(ValueError):
+            apply_action(state, 'bank')
+        state = apply_action(state, 'team', {'team': 1})
+        state = apply_action(state, 'guess', {'guess': 'check their phone'})
+        self.assertEqual(state['bank'], 23)
+        state = apply_action(state, 'bank')
+        self.assertEqual([t['score'] for t in state['teams']], [34, 23])
+        self.assertEqual(state['revealed'], [0, 1])
+        state = apply_action(state, 'award')
+        self.assertEqual([t['score'] for t in state['teams']], [34, 23])
+        self.assertTrue(state['awarded'])
+        with self.assertRaises(ValueError):
+            apply_action(state, 'bank')
+
+    def test_banking_resets_turn_and_undo_restores_pending_points(self):
+        state = apply_action(demo_game(), 'timer_start', now=100)
+        state = apply_action(state, 'reveal', {'index': 0}, now=110)
+        state = apply_action(state, 'strike', now=120)
+        banked = apply_action(state, 'bank', now=130)
+        self.assertEqual(banked['strikes'], 0)
+        self.assertEqual(banked['timer']['status'], 'idle')
+        undone = apply_action(banked, 'undo', now=140)
+        self.assertEqual(undone['teams'][0]['score'], 0)
+        self.assertEqual(undone['bank'], 34)
+        self.assertEqual(undone['strikes'], 1)
+        self.assertEqual(undone['revealed'], [0])
+
+    def test_banking_multiplied_points_never_scores_revealed_answer_again(self):
+        state = apply_action(demo_game(), 'multiplier', {'value': 2})
+        state = apply_action(state, 'reveal', {'index': 0})
+        state = apply_action(state, 'bank')
+        state = apply_action(state, 'team', {'team': 1})
+        state = apply_action(state, 'reveal', {'index': 0})
+        self.assertEqual(state['bank'], 0)
+        state = apply_action(state, 'reveal', {'index': 1})
+        state = apply_action(state, 'award')
+        self.assertEqual([t['score'] for t in state['teams']], [68, 46])
+
     def test_ten_teams_scoring_steal_and_undo(self):
         state = configure_teams(demo_game(), [f"Team {i+1}" for i in range(10)])
         state = apply_action(state, "team", {"team": 8})

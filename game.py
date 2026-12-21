@@ -96,7 +96,7 @@ def apply_action(original, action, payload=None, now=None):
             return state
         state["strikes"] = min(3, state["strikes"] + 1)
         state["timer"].update(status="expired", remaining=0, deadline=None)
-        state["feedback"] = {"type": "miss", "text": "Time's up! No answer submitted — strike.", "id": secrets.token_hex(6)}
+        state["feedback"] = {"type": "miss", "text": "Time's up! No correct answer submitted — strike.", "id": secrets.token_hex(6)}
     elif action in ("timer_start", "timer_pause", "timer_reset"):
         if state["awarded"] or len(state["revealed"]) == len(q["answers"]):
             raise ValueError("This round is finished. Start the next round to use the timer.")
@@ -147,11 +147,23 @@ def apply_action(original, action, payload=None, now=None):
             state["revealed"].append(index)
             state["bank"] += q["answers"][index]["points"] * state["multiplier"]
             state["feedback"] = {"type": "hit", "rank": index + 1, "text": q["answers"][index]["text"], "id": secrets.token_hex(6)}
-        if index not in original["revealed"]:
+        if index is not None and index not in original["revealed"]:
             was_running = state["timer"]["status"] == "running"
             state["timer"] = fresh_timer()
             if was_running and state["strikes"] < 3 and len(state["revealed"]) < len(q["answers"]):
                 state["timer"].update(status="running", deadline=now + 60)
+        elif index is None and state["strikes"] >= 3 and state["timer"]["status"] == "running":
+            state["timer"].update(status="paused", remaining=max(0, state["timer"]["deadline"] - now), deadline=None)
+    elif action == "bank":
+        if state["awarded"]:
+            raise ValueError("This round is settled. Start the next round.")
+        if state["bank"] <= 0:
+            raise ValueError("There are no pending points to bank.")
+        points = state["bank"]
+        team = state["teams"][state["active"]]
+        team["score"] += points
+        state.update(bank=0, strikes=0, timer=fresh_timer())
+        state["feedback"] = {"type": "award", "continued": True, "text": f"{points} points banked for {team['name']}. Select the next team to continue.", "id": secrets.token_hex(6)}
     elif action == "award":
         if state["awarded"]:
             raise ValueError("Points have already been awarded.")
